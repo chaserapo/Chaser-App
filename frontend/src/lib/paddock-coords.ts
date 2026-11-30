@@ -24,7 +24,16 @@ export function polygonCentroid(b?: PaddockBoundary | null): { lat: number; lon:
 }
 
 export function coordsForPaddock(p: Paddock): { lat: number; lon: number } | null {
-  return polygonCentroid(p.boundary ?? null);
+  const fromBoundary = polygonCentroid(p.boundary ?? null);
+  if (fromBoundary) return fromBoundary;
+  // Dropping a pin is the documented alternative to drawing a boundary (see
+  // Paddock.pin_lat/pin_lon) — weather needs to recognise it as a location
+  // too, not just polygons, or a pin-only paddock silently stays invisible
+  // to Weather with no indication why.
+  if (typeof p.pin_lat === "number" && typeof p.pin_lon === "number" && Number.isFinite(p.pin_lat) && Number.isFinite(p.pin_lon)) {
+    return { lat: p.pin_lat, lon: p.pin_lon };
+  }
+  return null;
 }
 
 export function coordsForFarm(farm: Farm, paddocks: Paddock[]): { lat: number; lon: number } | null {
