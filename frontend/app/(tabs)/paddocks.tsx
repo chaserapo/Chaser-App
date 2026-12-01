@@ -256,7 +256,14 @@ export default function PaddocksTab() {
 
   function startDraw() {
     if (!canEdit) return;
-    setSelectedId(null); setName(""); setCrop(""); setDrawFarmId(null); setPin(null);
+    // Defaulting to "Unassigned" is an easy trap when there's only one farm —
+    // nothing on screen suggests tapping the farm chip is necessary, and an
+    // unassigned paddock's boundary becomes invisible everywhere farm_id is
+    // used to group paddocks (e.g. Weather can never pick it as a location).
+    // With more than one farm there's no safe guess, so it still starts
+    // unassigned and the farmer must choose.
+    const defaultFarmId = farms.length === 1 ? farms[0].id : null;
+    setSelectedId(null); setName(""); setCrop(""); setDrawFarmId(defaultFarmId); setPin(null);
     setMode("draw"); setLocateMode("draw"); mapRef.current?.setMode("draw");
     mapRef.current?.clear();
   }
