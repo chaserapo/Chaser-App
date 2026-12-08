@@ -4,9 +4,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { ScreenHeader } from "@/src/components/header";
-import { Button, Card } from "@/src/components/ui";
+import { Button, Card, Input } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
-import { getOfferings, purchasePackage, restorePurchases, TRIAL_DAYS } from "@/src/lib/purchases";
+import { getOfferings, purchasePackage, restorePurchases, redeemPromoCode, TRIAL_DAYS } from "@/src/lib/purchases";
 
 const ICON = require("../../../assets/images/chaser-icon.png");
 
@@ -39,6 +39,9 @@ export function PaywallScreen({ back }: { back?: boolean }) {
   const [loadingOffering, setLoadingOffering] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCode, setShowCode] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
 
   useEffect(() => {
     getOfferings().then((o) => { setOffering(o); setLoadingOffering(false); });
@@ -60,6 +63,19 @@ export function PaywallScreen({ back }: { back?: boolean }) {
     const result = await restorePurchases();
     setBusy(false);
     if (!result.ok) setError(result.message ?? "Nothing to restore");
+  }
+
+  async function applyCode() {
+    if (!code.trim()) return;
+    setBusy(true);
+    setCodeMsg(null);
+    const result = await redeemPromoCode(code.trim());
+    setBusy(false);
+    setCodeMsg(result.message ?? (result.ok ? "Applied." : "That code didn't work."));
+    if (result.ok) setCode("");
+    // On success, the RevenueCat customer-info listener (useEntitlement) picks
+    // up the newly granted entitlement and the app moves past this screen —
+    // same as a normal purchase.
   }
 
   return (
@@ -113,6 +129,25 @@ export function PaywallScreen({ back }: { back?: boolean }) {
           <Text style={styles.restoreText}>Restore purchases</Text>
         </Pressable>
 
+        <Pressable onPress={() => setShowCode((v) => !v)} hitSlop={8} style={{ alignSelf: "center", marginTop: spacing.sm }} disabled={busy} testID="have-code-btn">
+          <Text style={styles.restoreText}>Have a code?</Text>
+        </Pressable>
+
+        {showCode ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <Input
+              value={code}
+              onChangeText={setCode}
+              placeholder="Enter code"
+              autoCapitalize="characters"
+              testID="promo-code-input"
+            />
+            {codeMsg ? <Text style={styles.codeMsg}>{codeMsg}</Text> : null}
+            <View style={{ height: spacing.sm }} />
+            <Button title={busy ? "Please wait…" : "Apply code"} onPress={applyCode} loading={busy} disabled={busy || !code.trim()} testID="apply-promo-code-btn" />
+          </View>
+        ) : null}
+
         <Text style={styles.disclaimer}>
           New subscribers get a {TRIAL_DAYS}-day free trial. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period. Manage or cancel any time in your device&apos;s App Store or Google Play account settings.
         </Text>
@@ -142,6 +177,7 @@ const styles = StyleSheet.create({
   errorText: { color: colors.error, fontWeight: "600", fontSize: 12, flex: 1, lineHeight: 16 },
   hint: { fontSize: 13, color: colors.muted, textAlign: "center", lineHeight: 18 },
   restoreText: { color: colors.brandPrimary, fontWeight: "700", fontSize: 13 },
+  codeMsg: { fontSize: 12, color: colors.muted, textAlign: "center", marginTop: 6 },
   disclaimer: { fontSize: 11, color: colors.muted, textAlign: "center", marginTop: spacing.lg, lineHeight: 16, paddingHorizontal: 12 },
   legalLinks: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, marginTop: spacing.md },
   legalLink: { fontSize: 12, color: colors.muted, fontWeight: "600", textDecorationLine: "underline" },

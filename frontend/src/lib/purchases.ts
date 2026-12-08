@@ -103,6 +103,44 @@ export async function restorePurchases(): Promise<{ ok: boolean; message?: strin
   }
 }
 
+// --- Comp-access promo codes ------------------------------------------
+//
+// A way to hand a specific person (an agronomist, etc.) free access for a
+// month by hand, separate from any store-level launch offer. The backend
+// grants a real RevenueCat promotional entitlement on redemption, so it
+// just expires on its own — nothing here needs to track or enforce the
+// window itself. See backend/routes/promo.py.
+export async function redeemPromoCode(code: string): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const { supabase } = require("./supabase");
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return { ok: false, message: "Please sign in first." };
+    const base = (process.env.EXPO_PUBLIC_BACKEND_URL ?? "").replace(/\/$/, "");
+    const r = await fetch(`${base}/api/promo/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ code }),
+    });
+    const resBody = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, message: resBody?.detail ?? "That code didn't work." };
+    // The grant lives on RevenueCat's side, not in anything local — force a
+    // refetch so the entitlement listener (useEntitlement) sees it and
+    // dismisses the paywall right away instead of waiting for its next
+    // periodic sync.
+    try {
+      const Purchases = require("react-native-purchases").default;
+      await Purchases.invalidateCustomerInfoCache();
+      await Purchases.getCustomerInfo();
+    } catch (e) {
+      console.warn("RevenueCat refresh after promo redemption failed", e);
+    }
+    return { ok: true, message: resBody?.message };
+  } catch (e: any) {
+    return { ok: false, message: e?.message ?? "That code didn't work." };
+  }
+}
+
 /** Opens the platform's native "manage subscription" flow (cancel, upgrade, billing history). */
 export async function presentCustomerCenter(): Promise<void> {
   if (!purchasesConfigured()) return;
